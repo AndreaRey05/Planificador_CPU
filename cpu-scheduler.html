@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXUS-7 · Planificador de CPU</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">NEXUS<span>-7</span> &nbsp;·&nbsp; PLANIFICADOR CPU</div>
+    <div class="status-bar">
+      <div class="status-dot"></div>
+      <span class="status-text">ESTACIÓN ORBITAL · SISTEMAS EN LÍNEA</span>
+      <span class="status-text" id="clockDisplay" style="color:var(--accent)">T=0</span>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <!-- LEFT PANEL -->
+    <div>
+      <div class="panel">
+        <div class="panel-title">Algoritmo de Planificación</div>
+        <div class="algo-grid" id="algoGrid">
+          <button class="algo-btn active" data-algo="priority">PRIORIDAD</button>
+          <button class="algo-btn" data-algo="fifo">FIFO</button>
+          <button class="algo-btn" data-algo="sjf">SJF</button>
+          <button class="algo-btn" data-algo="rr">ROUND ROBIN</button>
+          <button class="algo-btn" data-algo="policy" style="grid-column:span 2">POR POLÍTICA</button>
+        </div>
+
+        <div id="algoInfo" class="algo-info">
+          <strong>Prioridad Preemptiva:</strong> El CPU siempre ejecuta la misión de mayor urgencia. Si llega una misión más urgente, interrumpe la actual inmediatamente.
+        </div>
+
+        <div id="rrControl" class="control-row" style="display:none">
+          <span class="control-label">Quantum:</span>
+          <input type="number" id="quantum" value="2" min="1" max="10">
+          <span style="font-size:0.7rem;color:var(--dim)">ciclos</span>
+        </div>
+
+        <div id="policyControl" style="display:none; margin-bottom:12px">
+          <div style="font-size:0.7rem;color:var(--dim);margin-bottom:8px;font-family:'Share Tech Mono',monospace">Reglas (orden de evaluación):</div>
+          <div style="display:flex;flex-direction:column;gap:6px" id="policyRules">
+            <div style="display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--text)">
+              <span style="color:var(--accent);font-family:'Orbitron',monospace;font-size:0.6rem">1°</span>
+              <span>Mayor Prioridad (menor número)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--text)">
+              <span style="color:var(--accent);font-family:'Orbitron',monospace;font-size:0.6rem">2°</span>
+              <span>Menor Burst (SJF como desempate)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--dim)">
+              <span style="color:var(--dim);font-family:'Orbitron',monospace;font-size:0.6rem">3°</span>
+              <span>Orden de llegada (FIFO final)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-title" style="margin-top:16px">Misiones en Cola</div>
+
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <button class="btn btn-primary" id="genBtn" onclick="generateProcesses()">⊕ GENERAR</button>
+          <button class="btn btn-secondary" id="addOneBtn" onclick="addOneProcess()">+ AÑADIR</button>
+        </div>
+
+        <div class="process-list" id="processList"></div>
+
+        <!-- Mid-sim injection -->
+        <div class="mid-sim-panel" id="midSimPanel" style="display:none">
+          <div class="mid-sim-title">⚡ Inyección de Emergencia</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <span class="mini-label">BURST</span>
+              <input class="mini-input" id="injectBurst" type="number" value="3" min="1" max="20">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <span class="mini-label">PRIORIDAD</span>
+              <input class="mini-input" id="injectPriority" type="number" value="1" min="1" max="10">
+            </div>
+            <button class="btn btn-secondary" style="margin-top:14px" onclick="injectProcess()">🚨 INYECTAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-col">
+      <div class="panel">
+        <div class="panel-title">Estado del Sistema</div>
+
+        <div class="cpu-display">
+          <div class="cpu-core" id="cpuCore">
+            <span class="cpu-label">NÚCLEO</span>
+            <div class="cpu-process" id="cpuProcess">--</div>
+          </div>
+          <div class="cpu-metrics">
+            <div class="metric">
+              <div class="metric-val" id="metricTime">0</div>
+              <div class="metric-lbl">TIEMPO</div>
+            </div>
+            <div class="metric">
+              <div class="metric-val" id="metricWait" style="color:var(--accent2)">0</div>
+              <div class="metric-lbl">ESP. PROM.</div>
+            </div>
+            <div class="metric">
+              <div class="metric-val" id="metricTurn" style="color:var(--warn)">0</div>
+              <div class="metric-lbl">RETORNO</div>
+            </div>
+            <div class="metric">
+              <div class="metric-val" id="metricDone" style="color:var(--accent3)">0</div>
+              <div class="metric-lbl">COMPLETADAS</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+          <span class="control-label" style="min-width:60px">Velocidad:</span>
+          <div class="speed-row" style="flex:1">
+            <input type="range" id="speedRange" min="50" max="1500" value="600" style="flex:1" oninput="updateSpeed()">
+            <span class="speed-display" id="speedLabel">1x</span>
+          </div>
+        </div>
+
+        <div class="sim-controls">
+          <button class="btn btn-primary" onclick="runSimulation()">▶ EJECUTAR</button>
+          <button class="btn btn-warn" onclick="pauseResume()" id="pauseBtn">⏸ PAUSAR</button>
+          <button class="btn btn-danger" onclick="resetSim()">⟳ RESET</button>
+        </div>
+
+        <div style="margin-bottom:8px">
+          <span class="panel-title" style="display:inline-flex;margin-bottom:8px">Cola de Espera</span>
+          <div class="queue-display" id="queueDisplay">
+            <span style="font-size:0.7rem;color:var(--dim);font-family:'Share Tech Mono',monospace">SIN MISIONES EN COLA</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="tabs">
+          <div class="tab active" onclick="switchTab('gantt')">DIAGRAMA GANTT</div>
+          <div class="tab" onclick="switchTab('results')">TABLA RESULTADOS</div>
+        </div>
+
+        <div id="ganttTab" class="tab-content active">
+          <div class="legend" id="ganttLegend"></div>
+          <div style="margin-top:12px">
+            <div class="gantt-container" id="ganttContainer">
+              <div style="font-size:0.75rem;color:var(--dim);font-family:'Share Tech Mono',monospace;padding:20px;text-align:center">
+                Ejecuta una simulación para ver el diagrama
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="resultsTab" class="tab-content">
+          <div id="resultsContainer">
+            <div style="font-size:0.75rem;color:var(--dim);font-family:'Share Tech Mono',monospace;padding:20px;text-align:center">
+              Sin datos aún
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// DATA
+// ============================================================
+const MISSION_NAMES = [
+  'APOLO','ARES','ORION','ATLAS','HELIOS','ZEUS','ARTEMIS',
+  'HERMES','TITAN','NEXUS','VEGA','SIRIUS','PULSAR','QUASAR',
+  'NOVA','LYRA','CERES','DRACO','HYDRA','PHOENIX'
+];
+const COLORS = [
+  ['#00d4ff','#003a4d'], ['#ff6b35','#4d1f0a'], ['#39ff14','#0a2a03'],
+  ['#ff006e','#4d0020'], ['#ffbe0b','#4d3800'], ['#8338ec','#200a4d'],
+  ['#06d6a0','#023d2d'], ['#ef476f','#4d0f1f'], ['#ffd166','#4d3c00'],
+  ['#118ab2','#033041'], ['#f77f00','#4d2600'], ['#d62828','#420c0c'],
+  ['#a8dadc','#1a3a3b'], ['#e63946','#420b0f'], ['#2dc653','#0a3c18'],
+];
+
+let processes = [];
+let simInterval = null;
+let isPaused = false;
+let simTime = 0;
+let simRunning = false;
+let currentAlgo = 'priority';
+let ganttData = []; // {pid, start, end, color}
+let nameCounter = {};
+let completedResults = [];
+let simSpeed = 600;
+
+// ============================================================
+// PROCESS GENERATION
+// ============================================================
+function generateProcesses() {
+  if (simRunning && !isPaused) return;
+  processes = [];
+  nameCounter = {};
+  const count = 5 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) addProcess();
+  renderProcessList();
+}
+
+function addProcess() {
+  const name = pickName();
+  const colorIdx = processes.length % COLORS.length;
+  const p = {
+    id: 'P' + (processes.length + 1 + Object.keys(nameCounter).length),
+    name,
+    burst: 2 + Math.floor(Math.random() * 7),
+    priority: 1 + Math.floor(Math.random() * 5),
+    arrival: 0,
+    color: COLORS[colorIdx][0],
+    bg: COLORS[colorIdx][1],
+    remaining: 0,
+    startTime: null,
+    finishTime: null,
+    waitTime: 0,
+  };
+  processes.push(p);
+  return p;
+}
+
+function pickName() {
+  const n = MISSION_NAMES[Math.floor(Math.random() * MISSION_NAMES.length)];
+  nameCounter[n] = (nameCounter[n] || 0) + 1;
+  return n + (nameCounter[n] > 1 ? '-' + nameCounter[n] : '');
+}
+
+function addOneProcess() {
+  if (processes.length >= 15) return;
+  const colorIdx = processes.length % COLORS.length;
+  const p = addProcess();
+  p.color = COLORS[colorIdx][0];
+  p.bg = COLORS[colorIdx][1];
+  renderProcessList();
+}
+
+// ============================================================
+// RENDER PROCESS LIST
+// ============================================================
+function renderProcessList() {
+  const list = document.getElementById('processList');
+  list.innerHTML = '';
+  processes.forEach((p, i) => {
+    const div = document.createElement('div');
+    div.className = 'process-item' + (p.injected ? ' injected' : '');
+    div.innerHTML = `
+      <div class="process-badge" style="color:${p.color};border-color:${p.color};background:${p.bg}">
+        ${p.name.substring(0,4)}
+      </div>
+      <div class="process-info">
+        <div class="process-name">${p.name}</div>
+        <div class="process-stats">Llegada: T=${p.arrival || 0}</div>
+      </div>
+      <div class="process-mini-inputs">
+        <div style="display:flex;flex-direction:column;gap:2px;align-items:center">
+          <span class="mini-label">BURST</span>
+          <input class="mini-input" type="number" value="${p.burst}" min="1" max="20"
+            onchange="processes[${i}].burst=parseInt(this.value)||1;processes[${i}].remaining=processes[${i}].burst">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:2px;align-items:center">
+          <span class="mini-label">PRIOR</span>
+          <input class="mini-input" type="number" value="${p.priority}" min="1" max="10"
+            onchange="processes[${i}].priority=parseInt(this.value)||1">
+        </div>
+        <button class="btn btn-danger" style="padding:4px 7px;font-size:0.55rem;margin-top:14px" onclick="removeProcess(${i})">✕</button>
+      </div>
+    `;
+    list.appendChild(div);
+  });
+  updateLegend();
+}
+
+function removeProcess(i) {
+  processes.splice(i, 1);
+  renderProcessList();
+}
+
+function updateLegend() {
+  const leg = document.getElementById('ganttLegend');
+  leg.innerHTML = '';
+  processes.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'legend-item';
+    d.innerHTML = `<div class="legend-dot" style="background:${p.color}"></div><span>${p.name}</span>`;
+    leg.appendChild(d);
+  });
+}
+
+// ============================================================
+// ALGORITHM SELECTOR
+// ============================================================
+const ALGO_INFO = {
+  priority: '<strong>Prioridad Preemptiva:</strong> El CPU siempre ejecuta la misión más urgente (número menor = mayor prioridad). Si llega una más urgente, interrumpe la actual inmediatamente.',
+  fifo: '<strong>FIFO / FCFS:</strong> First In, First Out. Las misiones se ejecutan en el orden que llegaron. Sin interrupciones. Simple pero puede causar tiempos de espera altos.',
+  sjf: '<strong>SJF Preemptivo (SRTF):</strong> Shortest Job First. Siempre ejecuta la misión con menor tiempo restante. Minimiza el tiempo promedio de espera.',
+  rr: '<strong>Round Robin:</strong> Cada misión recibe un <em>quantum</em> de tiempo. Si no termina, va al final de la cola. Justo y predecible.',
+  policy: '<strong>Por Política (combinado):</strong> Aplica múltiples reglas en orden: primero mayor prioridad, luego menor burst (desempate SJF), luego orden de llegada. Comportamiento configurable y educativo.'
+};
+
+document.getElementById('algoGrid').addEventListener('click', e => {
+  const btn = e.target.closest('.algo-btn');
+  if (!btn) return;
+  document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentAlgo = btn.dataset.algo;
+  document.getElementById('algoInfo').innerHTML = ALGO_INFO[currentAlgo];
+  document.getElementById('rrControl').style.display = currentAlgo === 'rr' ? 'flex' : 'none';
+  document.getElementById('policyControl').style.display = currentAlgo === 'policy' ? 'block' : 'none';
+});
+
+// ============================================================
+// SIMULATION CORE
+// ============================================================
+function initSim() {
+  simTime = 0;
+  ganttData = [];
+  completedResults = [];
+  const ready = JSON.parse(JSON.stringify(processes));
+  ready.forEach(p => { p.remaining = p.burst; p.startTime = null; p.finishTime = null; p.waitTime = 0; p.lastRun = p.arrival || 0; });
+  return ready;
+}
+
+function selectNext(ready, time, algo, quantum, rrQueue, rrRemaining) {
+  const available = ready.filter(p => (p.arrival || 0) <= time && p.remaining > 0);
+  if (available.length === 0) return null;
+  switch(algo) {
+    case 'fifo':
+      return available.sort((a,b) => (a.arrival||0)-(b.arrival||0) || a._origIdx-b._origIdx)[0];
+    case 'sjf':
+      return available.sort((a,b) => a.remaining-b.remaining || (a.arrival||0)-(b.arrival||0))[0];
+    case 'priority':
+      return available.sort((a,b) => a.priority-b.priority || (a.arrival||0)-(b.arrival||0))[0];
+    case 'rr':
+      return null; // handled separately
+    case 'policy':
+      return available.sort((a,b) => {
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        if (a.remaining !== b.remaining) return a.remaining - b.remaining;
+        return (a.arrival||0) - (b.arrival||0);
+      })[0];
+  }
+}
+
+// Full simulation (offline for Gantt)
+function computeFullSimulation() {
+  const ready = initSim();
+  const gantt = [];
+  const results = [];
+  let t = 0;
+  const maxTime = ready.reduce((s,p)=>s+p.burst,0) + 5;
+
+  if (currentAlgo === 'rr') {
+    const quantum = parseInt(document.getElementById('quantum').value) || 2;
+    const queue = [];
+    let inQueue = new Set();
+    ready.sort((a,b)=>(a.arrival||0)-(b.arrival||0));
+    let idx = 0;
+    // seed
+    while (idx < ready.length && (ready[idx].arrival||0) <= t) {
+      queue.push(ready[idx]); inQueue.add(ready[idx].id); idx++;
+    }
+    let elapsed = 0;
+    let current = null;
+
+    while ((queue.length > 0 || idx < ready.length) && t < maxTime) {
+      if (queue.length === 0) {
+        gantt.push({pid:'IDLE',start:t,end:ready[idx].arrival||t+1,color:'#1a1a2e',text:'IDLE'});
+        t = ready[idx].arrival||t+1;
+        while (idx < ready.length && (ready[idx].arrival||0) <= t) {
+          queue.push(ready[idx]); inQueue.add(ready[idx].id); idx++;
+        }
+        elapsed = 0; current = null; continue;
+      }
+      if (!current || elapsed >= quantum) {
+        if (current && current.remaining > 0) { /* already at end of queue */ }
+        current = queue.shift(); elapsed = 0;
+      }
+      const run = Math.min(1, current.remaining);
+      if (current.startTime === null) current.startTime = t;
+      gantt.push({pid:current.id,start:t,end:t+run,color:current.color,name:current.name,bg:current.bg});
+      t += run; current.remaining -= run; elapsed += run;
+      // add newly arrived
+      while (idx < ready.length && (ready[idx].arrival||0) <= t) {
+        if (!inQueue.has(ready[idx].id)) { queue.push(ready[idx]); inQueue.add(ready[idx].id); }
+        idx++;
+      }
+      if (current.remaining <= 0) {
+        current.finishTime = t;
+        results.push({...current, turnaround: t-(current.arrival||0), wait: t-(current.arrival||0)-current.burst});
+        elapsed = quantum; // force next
+      } else if (elapsed >= quantum) {
+        queue.push(current);
+      }
+    }
+  } else {
+    let prev = null;
+    while (ready.some(p=>p.remaining>0) && t < maxTime) {
+      const available = ready.filter(p=>(p.arrival||0)<=t && p.remaining>0);
+      if (available.length === 0) {
+        const nextArrival = ready.filter(p=>p.remaining>0).map(p=>p.arrival||0).sort((a,b)=>a-b)[0];
+        gantt.push({pid:'IDLE',start:t,end:nextArrival,color:'#1a1a2e',text:'IDLE'});
+        t = nextArrival; prev = null; continue;
+      }
+      let cur;
+      if (currentAlgo === 'fifo') cur = available.sort((a,b)=>(a.arrival||0)-(b.arrival||0)||a._origIdx-b._origIdx)[0];
+      else if (currentAlgo === 'sjf') cur = available.sort((a,b)=>a.remaining-b.remaining||(a.arrival||0)-(b.arrival||0))[0];
+      else if (currentAlgo === 'priority') cur = available.sort((a,b)=>a.priority-b.priority||(a.arrival||0)-(b.arrival||0))[0];
+      else cur = available.sort((a,b)=>{
+        if(a.priority!==b.priority)return a.priority-b.priority;
+        if(a.remaining!==b.remaining)return a.remaining-b.remaining;
+        return(a.arrival||0)-(b.arrival||0);
+      })[0];
+
+      if (cur.startTime === null) cur.startTime = t;
+      gantt.push({pid:cur.id,start:t,end:t+1,color:cur.color,name:cur.name,bg:cur.bg});
+      cur.remaining--; t++;
+      if (cur.remaining <= 0) {
+        cur.finishTime = t;
+        results.push({...cur, turnaround: t-(cur.arrival||0), wait: t-(cur.arrival||0)-cur.burst});
+      }
+    }
+  }
+  return {gantt, results};
+}
+
+// ============================================================
+// ANIMATED SIMULATION
+// ============================================================
+let animGantt = [];
+let animProcesses = [];
+let animTime = 0;
+let animQueue = [];
+let animCurrent = null;
+let animElapsed = 0;
+let animDone = [];
+let animQuantum = 2;
+let animRRQueue = [];
+
+function runSimulation() {
+  if (processes.length === 0) { generateProcesses(); return; }
+  if (simRunning) { resetSim(); }
+
+  // Prepare
+  animProcesses = JSON.parse(JSON.stringify(processes));
+  animProcesses.forEach((p,i)=>{ p.remaining=p.burst; p.startTime=null; p.finishTime=null; p._origIdx=i; });
+  animGantt = [];
+  animTime = 0;
+  animCurrent = null;
+  animElapsed = 0;
+  animDone = [];
+  animQuantum = parseInt(document.getElementById('quantum').value)||2;
+  animRRQueue = [];
+  let rrInQueue = new Set();
+  // seed RR queue
+  if (currentAlgo === 'rr') {
+    animProcesses.filter(p=>(p.arrival||0)<=0).sort((a,b)=>(a.arrival||0)-(b.arrival||0)).forEach(p=>{animRRQueue.push(p);rrInQueue.add(p.id);});
+  }
+
+  simRunning = true;
+  isPaused = false;
+  document.getElementById('midSimPanel').style.display = (currentAlgo==='priority'||currentAlgo==='policy') ? 'block' : 'none';
+  document.getElementById('pauseBtn').textContent = '⏸ PAUSAR';
+
+  // Pre-compute full gantt for display
+  const {gantt, results} = computeFullSimulation();
+  renderGanttFull(gantt);
+  renderResults(results);
+  completedResults = results;
+
+  // Animate step by step
+  let stepIdx = 0;
+  simInterval = setInterval(()=>{
+    if (isPaused) return;
+    if (stepIdx >= gantt.length) {
+      clearInterval(simInterval);
+      simRunning = false;
+      document.getElementById('cpuProcess').textContent = 'DONE';
+      document.getElementById('cpuCore').classList.remove('busy');
+      document.getElementById('midSimPanel').style.display = 'none';
+      updateMetrics(gantt[gantt.length-1]?.end||0, results);
+      return;
+    }
+    const step = gantt[stepIdx];
+    animateStep(step, gantt, stepIdx);
+    stepIdx++;
+  }, simSpeed);
+}
+
+function animateStep(step, gantt, idx) {
+  const t = step.start;
+  document.getElementById('clockDisplay').textContent = 'T=' + t;
+  document.getElementById('metricTime').textContent = t;
+
+  if (step.pid === 'IDLE') {
+    document.getElementById('cpuProcess').textContent = 'IDLE';
+    document.getElementById('cpuCore').classList.remove('busy');
+    document.getElementById('cpuProcess').style.color = 'var(--dim)';
+  } else {
+    const p = processes.find(p=>p.id===step.pid) || animProcesses.find(p=>p.id===step.pid);
+    document.getElementById('cpuProcess').textContent = step.name||step.pid;
+    document.getElementById('cpuProcess').style.color = step.color;
+    document.getElementById('cpuCore').classList.add('busy');
+    document.getElementById('cpuCore').style.borderColor = step.color;
+    document.getElementById('cpuCore').style.boxShadow = `0 0 20px ${step.color}66`;
+  }
+
+  // Queue: what's waiting at this time
+  const future = gantt.slice(idx+1);
+  const running = new Set([step.pid]);
+  const shown = new Set();
+  const queueEl = document.getElementById('queueDisplay');
+  queueEl.innerHTML = '';
+  const inQ = animProcesses.filter(p => {
+    const arr = p.arrival||0;
+    const done = completedResults.find(r=>r.id===p.id);
+    return arr <= step.start && p.id !== step.pid && !(done && done.finishTime <= step.start);
+  });
+  // simple: show processes that haven't finished yet and aren't running
+  const finished = new Set(completedResults.filter(r=>r.finishTime<=step.end).map(r=>r.id));
+  animProcesses.forEach(p=>{
+    if (p.id!==step.pid && !finished.has(p.id) && (p.arrival||0)<=step.start) {
+      const chip = document.createElement('div');
+      chip.className = 'queue-chip';
+      chip.style.color = p.color;
+      chip.style.borderColor = p.color;
+      chip.style.background = p.bg;
+      chip.textContent = p.name + ' P' + p.priority;
+      queueEl.appendChild(chip);
+    }
+  });
+  if (!queueEl.children.length) queueEl.innerHTML = '<span style="font-size:0.7rem;color:var(--dim);font-family:\'Share Tech Mono\',monospace">COLA VACÍA</span>';
+
+  // Metrics
+  const done = completedResults.filter(r=>r.finishTime <= step.end);
+  if (done.length > 0) {
+    const avgWait = done.reduce((s,r)=>s+r.wait,0)/done.length;
+    const avgTurn = done.reduce((s,r)=>s+r.turnaround,0)/done.length;
+    document.getElementById('metricWait').textContent = avgWait.toFixed(1);
+    document.getElementById('metricTurn').textContent = avgTurn.toFixed(1);
+    document.getElementById('metricDone').textContent = done.length;
+  }
+  // Highlight current block in gantt
+  highlightGanttBlock(idx);
+}
+
+function updateMetrics(t, results) {
+  if (!results.length) return;
+  document.getElementById('metricTime').textContent = t;
+  document.getElementById('metricWait').textContent = (results.reduce((s,r)=>s+r.wait,0)/results.length).toFixed(1);
+  document.getElementById('metricTurn').textContent = (results.reduce((s,r)=>s+r.turnaround,0)/results.length).toFixed(1);
+  document.getElementById('metricDone').textContent = results.length;
+}
+
+// ============================================================
+// GANTT RENDER
+// ============================================================
+function renderGanttFull(gantt) {
+  const container = document.getElementById('ganttContainer');
+  if (!gantt.length) { container.innerHTML='<div style="font-size:0.75rem;color:var(--dim);padding:20px;text-align:center;font-family:\'Share Tech Mono\',monospace">Sin datos</div>'; return; }
+
+  const maxTime = gantt[gantt.length-1].end;
+  const UNIT = Math.max(18, Math.min(36, Math.floor(560/maxTime)));
+
+  // Group by process for rows
+  const pids = [];
+  const seen = new Set();
+  gantt.forEach(g=>{ if(!seen.has(g.pid)){pids.push(g.pid);seen.add(g.pid);} });
+
+  let html = '<div class="gantt-chart">';
+
+  pids.forEach(pid => {
+    const p = processes.find(p=>p.id===pid) || animProcesses.find(p=>p.id===pid);
+    const label = pid==='IDLE' ? 'IDLE' : (p?p.name:pid);
+    const color = pid==='IDLE' ? 'var(--dim)' : (p?p.color:'#fff');
+    const blocks = gantt.filter(g=>g.pid===pid);
+
+    html += `<div class="gantt-row">
+      <div class="gantt-label" style="color:${color}">${label}</div>
+      <div class="gantt-track" style="width:${maxTime*UNIT}px;position:relative;">`;
+
+    // idle gaps
+    let filled = 0;
+    blocks.forEach(b => {
+      if (b.start > filled) {
+        html += `<div style="width:${(b.start-filled)*UNIT}px;height:32px;display:inline-block;"></div>`;
+      }
+      const w = (b.end-b.start)*UNIT;
+      if (pid==='IDLE') {
+        html += `<div class="gantt-block gantt-idle" data-gidx="${gantt.indexOf(b)}" style="width:${w}px;display:inline-flex;">IDLE</div>`;
+      } else {
+        html += `<div class="gantt-block" data-gidx="${gantt.indexOf(b)}" style="width:${w}px;display:inline-flex;background:${b.bg||'#112'};color:${b.color};border:1px solid ${b.color}44;">${b.start===b.end-1?b.start:''}</div>`;
+      }
+      filled = b.end;
+    });
+
+    html += '</div></div>';
+  });
+
+  // Timeline
+  html += `<div class="gantt-row"><div class="gantt-label"></div><div class="gantt-track" style="width:${maxTime*UNIT}px">`;
+  for (let t=0; t<=maxTime; t++) {
+    html += `<div class="gantt-tick" style="width:${UNIT}px;display:inline-block">${t%2===0||maxTime<=15?t:''}</div>`;
+  }
+  html += '</div></div>';
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+function highlightGanttBlock(idx) {
+  document.querySelectorAll('.gantt-block').forEach(el => {
+    el.style.opacity = '0.5';
+    el.style.transform = 'scaleY(1)';
+  });
+  document.querySelectorAll(`.gantt-block[data-gidx="${idx}"]`).forEach(el => {
+    el.style.opacity = '1';
+    el.style.transform = 'scaleY(1.15)';
+    el.style.zIndex = '2';
+    el.style.position = 'relative';
+  });
+}
+
+// ============================================================
+// RESULTS TABLE
+// ============================================================
+function renderResults(results) {
+  if (!results.length) return;
+  const avgWait = (results.reduce((s,r)=>s+r.wait,0)/results.length).toFixed(2);
+  const avgTurn = (results.reduce((s,r)=>s+r.turnaround,0)/results.length).toFixed(2);
+
+  let html = `<table class="results-table">
+    <thead><tr>
+      <th>MISIÓN</th><th>BURST</th><th>PRIOR</th><th>LLEGADA</th>
+      <th>INICIO</th><th>FIN</th><th>ESPERA</th><th>RETORNO</th>
+    </tr></thead><tbody>`;
+
+  results.forEach(r => {
+    const p = processes.find(p=>p.id===r.id);
+    const col = p?p.color:'var(--text)';
+    html += `<tr>
+      <td style="color:${col};font-weight:600">${r.name}</td>
+      <td>${r.burst}</td>
+      <td style="color:${r.priority===1?'var(--accent2)':r.priority===2?'var(--warn)':'var(--text)'}">${r.priority}</td>
+      <td>${r.arrival||0}</td>
+      <td>${r.startTime}</td>
+      <td>${r.finishTime}</td>
+      <td style="color:${r.wait>5?'var(--accent2)':'var(--text)'}">${r.wait}</td>
+      <td>${r.turnaround}</td>
+    </tr>`;
+  });
+
+  html += `</tbody><tfoot><tr>
+    <td colspan="6" style="color:var(--dim);font-size:0.65rem;padding-top:10px">PROMEDIOS</td>
+    <td style="color:var(--accent2);font-weight:600">${avgWait}</td>
+    <td style="color:var(--warn);font-weight:600">${avgTurn}</td>
+  </tr></tfoot></table>`;
+
+  document.getElementById('resultsContainer').innerHTML = html;
+}
+
+// ============================================================
+// INJECT PROCESS MID-SIM
+// ============================================================
+function injectProcess() {
+  if (!simRunning) return;
+  const burst = parseInt(document.getElementById('injectBurst').value)||3;
+  const priority = parseInt(document.getElementById('injectPriority').value)||1;
+  const colorIdx = (processes.length) % COLORS.length;
+  const name = pickName() + '🚨';
+  const p = {
+    id: 'P_INJ_' + Date.now(),
+    name,
+    burst,
+    priority,
+    arrival: animTime,
+    color: COLORS[colorIdx][0],
+    bg: COLORS[colorIdx][1],
+    remaining: burst,
+    startTime: null,
+    finishTime: null,
+    waitTime: 0,
+    injected: true,
+    _origIdx: processes.length
+  };
+  processes.push(p);
+  animProcesses.push(p);
+  renderProcessList();
+
+  // Recompute and re-animate from current position
+  pauseResume(); // pause
+  setTimeout(()=>{
+    // Restart sim from scratch (simplification: full recompute)
+    clearInterval(simInterval);
+    simRunning = false;
+    runSimulation();
+  }, 100);
+}
+
+// ============================================================
+// CONTROLS
+// ============================================================
+function pauseResume() {
+  if (!simRunning) return;
+  isPaused = !isPaused;
+  document.getElementById('pauseBtn').textContent = isPaused ? '▶ REANUDAR' : '⏸ PAUSAR';
+  if (isPaused) document.getElementById('cpuCore').classList.remove('busy');
+}
+
+function resetSim() {
+  clearInterval(simInterval);
+  simRunning = false; isPaused = false;
+  animTime = 0; animGantt = []; completedResults = [];
+  document.getElementById('cpuProcess').textContent = '--';
+  document.getElementById('cpuProcess').style.color = 'var(--text)';
+  document.getElementById('cpuCore').classList.remove('busy');
+  document.getElementById('cpuCore').style.borderColor = 'var(--accent)';
+  document.getElementById('cpuCore').style.boxShadow = 'var(--glow)';
+  document.getElementById('clockDisplay').textContent = 'T=0';
+  document.getElementById('metricTime').textContent = '0';
+  document.getElementById('metricWait').textContent = '0';
+  document.getElementById('metricTurn').textContent = '0';
+  document.getElementById('metricDone').textContent = '0';
+  document.getElementById('midSimPanel').style.display = 'none';
+  document.getElementById('pauseBtn').textContent = '⏸ PAUSAR';
+  document.getElementById('queueDisplay').innerHTML = '<span style="font-size:0.7rem;color:var(--dim);font-family:\'Share Tech Mono\',monospace">SIN MISIONES EN COLA</span>';
+  document.getElementById('ganttContainer').innerHTML = '<div style="font-size:0.75rem;color:var(--dim);font-family:\'Share Tech Mono\',monospace;padding:20px;text-align:center">Ejecuta una simulación para ver el diagrama</div>';
+  document.getElementById('resultsContainer').innerHTML = '<div style="font-size:0.75rem;color:var(--dim);font-family:\'Share Tech Mono\',monospace;padding:20px;text-align:center">Sin datos aún</div>';
+  // Remove injected processes
+  processes = processes.filter(p=>!p.injected);
+  renderProcessList();
+}
+
+function updateSpeed() {
+  const val = parseInt(document.getElementById('speedRange').value);
+  // Invert: higher slider = faster = lower interval
+  simSpeed = 1600 - val;
+  const mult = val <= 200 ? '0.25x' : val <= 500 ? '0.5x' : val <= 800 ? '1x' : val <= 1100 ? '2x' : val <= 1400 ? '4x' : '8x';
+  document.getElementById('speedLabel').textContent = mult;
+  if (simInterval) {
+    clearInterval(simInterval);
+    // restart is handled next tick for simplicity — user will re-run
+  }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active', (i===0&&tab==='gantt')||(i===1&&tab==='results')));
+  document.getElementById('ganttTab').classList.toggle('active', tab==='gantt');
+  document.getElementById('resultsTab').classList.toggle('active', tab==='results');
+}
+
+// ============================================================
+// INIT
+// ============================================================
+generateProcesses();
+</script>
+</body>
+</html>
